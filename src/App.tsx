@@ -33,6 +33,7 @@ import CallbackReminders from './components/CallbackReminders';
 import WorldClocks from './components/WorldClocks';
 import { displayRole } from './utils/roles';
 import IdleLogout from './components/IdleLogout';
+import { NewYearSidebarLights } from './components/NewYearDecor';
 import {
   notifyBrowser,
   browserNotificationPermission,
@@ -275,7 +276,8 @@ function Sidebar({
   };
 
   return (
-    <div className="w-64 bg-[#0A0F1C] border-r border-white/5 flex flex-col h-screen">
+    <div className="relative w-64 bg-[#0A0F1C] border-r border-white/5 flex flex-col h-screen">
+      <NewYearSidebarLights />
       <div className="p-6 flex items-center justify-between">
         <div className="flex items-center shrink-0">
           <div className="h-9 px-2.5 rounded-lg bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20">

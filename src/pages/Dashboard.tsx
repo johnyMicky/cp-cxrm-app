@@ -11,6 +11,7 @@ import { format } from 'date-fns';
 import { firestoreService } from '../services/firestoreService';
 import { chatService } from '../services/chatService';
 import AgentFinancePanel from '../components/AgentFinancePanel';
+import { NewYearBanner } from '../components/NewYearDecor';
 
 // ---------------------------------------------------------------------------
 // Small layout helpers so every card on the Dashboard looks the same.
@@ -464,6 +465,8 @@ export default function Dashboard() {
 
   return (
     <div className="p-6 lg:p-8 max-w-[1400px] mx-auto space-y-8">
+      <NewYearBanner />
+
       {/* ------------------------------------------------------------------ */}
       {/* Header                                                             */}
       {/* ------------------------------------------------------------------ */}
