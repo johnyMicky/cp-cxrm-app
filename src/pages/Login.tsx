@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { LogIn, Mail, Lock, AlertCircle } from 'lucide-react';
 import { firestoreService } from '../services/firestoreService';
 import { auth } from '../firebase';
+import { NewYearLoginScene } from '../components/NewYearDecor';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -101,7 +102,8 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-[#050811] flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+      <NewYearLoginScene />
+      <div className="relative w-full max-w-md">
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600 mb-4 shadow-lg shadow-blue-500/20">
             <LogIn className="w-8 h-8 text-white" />
