@@ -1,4 +1,4 @@
-// New Year decorations: login page scene, Dashboard greeting, sidebar lights.
+// New Year decorations: login page scene, Dashboard greeting, sidebar lights, chat.
 // Purely decorative (never catches clicks) and seasonal: shown automatically
 // from 1 December to 14 January, hidden for the rest of the year.
 
@@ -20,7 +20,14 @@ const STYLES = `
 .ny-wave { transform-origin: 146px 150px; animation: ny-wave 1.8s ease-in-out infinite }
 .ny-tail { transform-origin: 138px 206px; animation: ny-tail 2.6s ease-in-out infinite }
 .ny-blink { transform-box: fill-box; transform-origin: center; animation: ny-blink 5s infinite }
+@keyframes ny-burst {
+  0% { transform: translate3d(0,-30px,0) rotate(0); opacity: 1 }
+  80% { opacity: 1 }
+  100% { transform: translate3d(var(--ny-drift),100vh,0) rotate(var(--ny-turn)); opacity: 0 }
+}
+.ny-piece { position: absolute; top: 0; line-height: 1; animation: ny-burst ease-in both }
 @media (prefers-reduced-motion: reduce) {
+  .ny-piece { display: none }
   .ny-bulb, .ny-wave, .ny-tail, .ny-blink { animation: none }
   .ny-flake { display: none }
 }`;
@@ -263,6 +270,94 @@ export function NewYearBanner() {
         <Raccoon className="h-[104px]" />
         <Gift color="#DC2638" ribbon="#FBBF24" className="h-9 hidden md:block" />
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Team Chat
+// ---------------------------------------------------------------------------
+
+// Messages that start the confetti, in the languages the team writes in.
+const GREETING =
+  /გილოც|ახალი? წელ|ახალი წლ|gilocav|gilotsav|happy new year|merry (christmas|xmas)|с новым годом|с рождеством/i;
+
+export const isNewYearGreeting = (text: any) => isNewYearSeason() && GREETING.test(String(text || ''));
+
+// Small hat on the corner of a round avatar of the given size.
+export function SantaHat({ size }: { size: number }) {
+  if (!isNewYearSeason()) return null;
+  return (
+    <svg
+      viewBox="0 0 100 66"
+      className="absolute pointer-events-none"
+      style={{ width: size * 0.82, left: -size * 0.1, top: -size * 0.27, transform: 'rotate(-14deg)' }}
+      aria-hidden="true"
+    >
+      <path d="M12 50C14 18 36 2 60 8c16 4 26 14 30 30-8-6-12-7-16-6l4 18z" fill="#DC2638" />
+      <path d="M74 32c-3-10-9-17-18-21 16 1 28 10 34 27-8-6-12-7-16-6z" fill="#B91C2E" />
+      <circle cx="90" cy="41" r="8" fill="#F8FAFC" />
+      <rect x="6" y="46" width="76" height="16" rx="8" fill="#F8FAFC" />
+    </svg>
+  );
+}
+
+// Lights along the top of the chat list.
+export function NewYearChatLights() {
+  if (!isNewYearSeason()) return null;
+  return (
+    <div className="absolute top-0 inset-x-0 pointer-events-none" aria-hidden="true">
+      <style>{STYLES}</style>
+      <Garland width={340} swags={4} sag={7} className="w-full" />
+    </div>
+  );
+}
+
+// Faint snow behind the messages. The parent needs "relative isolate".
+export function NewYearChatSnow() {
+  if (!isNewYearSeason()) return null;
+  return (
+    <div className="absolute inset-0 -z-10 overflow-hidden pointer-events-none opacity-50" aria-hidden="true">
+      <style>{STYLES}</style>
+      {FLAKES.slice(0, 24).map((f, i) => <Flake key={i} flake={f} />)}
+    </div>
+  );
+}
+
+const PIECES = Array.from({ length: 54 }, (_, i) => {
+  const r = (n: number) => ((Math.sin((i + 3) * n) * 10000) % 1 + 1) % 1;
+  return {
+    left: `${r(71.7) * 100}%`,
+    emoji: i % 6 === 0 ? ['❄️', '🎄', '🎁', '✨'][(i / 6) % 4] : '',
+    color: BULBS[i % BULBS.length],
+    width: 6 + r(33.1) * 6,
+    duration: 2.2 + r(17.3) * 1.6,
+    delay: r(59.9) * 0.7,
+    drift: `${(r(41.9) - 0.5) * 220}px`,
+    turn: `${(r(26.3) - 0.5) * 1400}deg`
+  };
+});
+
+// One burst of confetti over the open conversation (about 4.5 seconds).
+export function GreetingBurst() {
+  return (
+    <div className="absolute inset-0 z-30 overflow-hidden pointer-events-none" aria-hidden="true">
+      <style>{STYLES}</style>
+      {PIECES.map((p, i) => (
+        <span
+          key={i}
+          className="ny-piece"
+          style={{
+            left: p.left, animationDuration: `${p.duration}s`, animationDelay: `${p.delay}s`,
+            ['--ny-drift' as any]: p.drift, ['--ny-turn' as any]: p.turn,
+            ...(p.emoji
+              ? { fontSize: 22 }
+              : { width: p.width, height: p.width * 1.7, borderRadius: 2, background: p.color })
+          }}
+        >
+          {p.emoji}
+        </span>
+      ))}
     </div>
   );
 }

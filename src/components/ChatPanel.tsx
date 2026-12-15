@@ -44,6 +44,14 @@ import { chatService } from '../services/chatService';
 import { firestoreService } from '../services/firestoreService';
 import { auth } from '../firebase';
 import { cn } from '../App';
+import {
+  GreetingBurst,
+  NewYearChatLights,
+  NewYearChatSnow,
+  SantaHat,
+  isNewYearGreeting,
+  isNewYearSeason
+} from './NewYearDecor';
 // Loaded only when an Administrator/Manager opens the Telegram window.
 const TelegramConnect = React.lazy(() => import('./TelegramConnect'));
 
@@ -67,7 +75,16 @@ const REACTIONS: { key: string; emoji: string }[] = [
   { key: 'sad', emoji: '😢' },
   { key: 'fire', emoji: '🔥' }
 ];
-const REACTION_EMOJI: Record<string, string> = Object.fromEntries(REACTIONS.map((r) => [r.key, r.emoji]));
+// Offered only in the New Year season, but always shown on messages that got one.
+const NEW_YEAR_REACTIONS: { key: string; emoji: string }[] = [
+  { key: 'tree', emoji: '🎄' },
+  { key: 'gift', emoji: '🎁' },
+  { key: 'cheers', emoji: '🥂' }
+];
+const availableReactions = () => (isNewYearSeason() ? [...REACTIONS, ...NEW_YEAR_REACTIONS] : REACTIONS);
+const REACTION_EMOJI: Record<string, string> = Object.fromEntries(
+  [...REACTIONS, ...NEW_YEAR_REACTIONS].map((r) => [r.key, r.emoji])
+);
 
 const GROUP_GRADIENTS = [
   'from-blue-500 to-indigo-600',
@@ -146,6 +163,7 @@ function Avatar({
           {initialsOf(name)}
         </div>
       )}
+      {!square && <SantaHat size={size} />}
       {online !== undefined && (
         <span
           className={cn(
@@ -221,6 +239,9 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   const [dragActive, setDragActive] = useState(false);
   const [showJumpToBottom, setShowJumpToBottom] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // Id of the greeting message whose confetti is on screen.
+  const [greetingBurst, setGreetingBurst] = useState<string | null>(null);
+  const celebratedRef = useRef(new Set<string>());
 
   // Refs
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -571,6 +592,23 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
     // selectedChat?.id: also run when the conversation view appears (e.g. the
     // chat list loaded after the messages), otherwise it stayed at the top.
   }, [messages, selectedChat?.id]);
+
+  // Confetti for a greeting that was sent just now (never for old messages).
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.type !== 'text' || last.deleted || celebratedRef.current.has(last.id)) return;
+    if (!isNewYearGreeting(last.text)) return;
+    const sentAt = toJsDate(last.createdAt);
+    if (!sentAt || Math.abs(Date.now() - sentAt.getTime()) > 20000) return;
+    celebratedRef.current.add(last.id);
+    setGreetingBurst(last.id);
+  }, [messages]);
+
+  useEffect(() => {
+    if (!greetingBurst) return;
+    const timer = setTimeout(() => setGreetingBurst(null), 4700);
+    return () => clearTimeout(timer);
+  }, [greetingBurst]);
 
   const handleMessagesScroll = () => {
     const container = messagesScrollRef.current;
@@ -1784,7 +1822,7 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
     e.preventDefault();
     e.stopPropagation();
     const x = Math.min(e.clientX, window.innerWidth - 220);
-    const y = Math.min(e.clientY, window.innerHeight - 280);
+    const y = Math.min(e.clientY, window.innerHeight - 310);
     setChatMenu(null);
     setReactionPickerFor(null);
     // Keep what the user highlighted, so "Copy" copies just that part.
@@ -2047,10 +2085,10 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
 
                 {reactionPickerFor === msg.id && (
                   <div className={cn(
-                    'absolute bottom-full mb-1 flex items-center gap-0.5 bg-[#0F172A] border border-white/10 rounded-full px-1.5 py-1 shadow-2xl',
+                    'absolute bottom-full mb-1 grid grid-cols-[repeat(6,2rem)] gap-0.5 bg-[#0F172A] border border-white/10 rounded-2xl px-1.5 py-1 shadow-2xl z-10',
                     isMe ? 'right-0' : 'left-0'
                   )}>
-                    {REACTIONS.map((r) => (
+                    {availableReactions().map((r) => (
                       <button
                         key={r.key}
                         type="button"
@@ -2134,11 +2172,12 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
               {/* ============================================================ */}
               <aside
                 className={cn(
-                  'w-full md:w-[320px] xl:w-[340px] flex flex-col border-r border-white/[0.06] bg-[#0A0F1C] shrink-0',
+                  'relative w-full md:w-[320px] xl:w-[340px] flex flex-col border-r border-white/[0.06] bg-[#0A0F1C] shrink-0',
                   selectedChat && 'hidden md:flex'
                 )}
               >
-                <div className="px-4 pt-4 pb-3 space-y-3">
+                <NewYearChatLights />
+                <div className={cn('px-4 pb-3 space-y-3', isNewYearSeason() ? 'pt-8' : 'pt-4')}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
                       <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
@@ -2299,7 +2338,7 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
               {/* ============================================================ */}
               <section
                 className={cn(
-                  'flex-1 min-w-0 flex flex-col relative bg-[#070B16]',
+                  'flex-1 min-w-0 flex flex-col relative isolate bg-[#070B16]',
                   !selectedChat && 'hidden md:flex'
                 )}
                 onDragEnter={handleDragEnter}
@@ -2307,6 +2346,8 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
               >
+                <NewYearChatSnow />
+                {greetingBurst && <GreetingBurst key={greetingBurst} />}
                 {selectedChat ? (
                   <>
                     {/* Header */}
@@ -3202,8 +3243,8 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
               style={{ left: messageMenu.x, top: messageMenu.y }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between px-1.5 py-1 mb-1 border-b border-white/[0.06]">
-                {REACTIONS.map((r) => (
+              <div className="grid grid-cols-6 justify-items-center px-1.5 py-1 mb-1 border-b border-white/[0.06]">
+                {availableReactions().map((r) => (
                   <button
                     key={r.key}
                     type="button"
