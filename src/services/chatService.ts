@@ -423,57 +423,41 @@ export const chatService = {
     });
   },
 
-  async getVisibleUsers(currentUserId: string, currentUserRole: string) {
-    if (!currentUserId) return [];
+  // People that can be found and messaged in chat: every registered user, for
+  // every role. Old duplicate documents of one person (same email) are merged.
+  selectableUsers(allUsers: any[], currentUserId: string) {
+    const seenMs = (user: any) => {
+      const seen = user?.lastSeen;
+      if (typeof seen?.toMillis === 'function') return seen.toMillis();
+      return seen ? new Date(seen).getTime() || 0 : 0;
+    };
+    // Prefer the document the person really signs in with. A message sent to
+    // an old duplicate id would never reach them.
+    const isBetter = (candidate: any, existing: any) => {
+      if (String(existing.id) === String(currentUserId)) return false;
+      if (String(candidate.id) === String(currentUserId)) return true;
+      const candidateReal = String(candidate.uid || '') === String(candidate.id);
+      const existingReal = String(existing.uid || '') === String(existing.id);
+      if (candidateReal !== existingReal) return candidateReal;
+      return seenMs(candidate) > seenMs(existing);
+    };
 
-    const allUsers = await this.getAllUsers() as any[];
-    const currentUser = allUsers.find((user: any) => String(user.id) === String(currentUserId));
-    const role = String(currentUser?.role || currentUserRole || 'Agent');
-    const teamId = String(currentUser?.teamId || '');
-    const desksOf = (user: any) => Array.from(new Set([
-      ...(Array.isArray(user?.leaderTeamIds) ? user.leaderTeamIds : []),
-      user?.teamId
-    ].map((value: any) => String(value || '').trim()).filter(Boolean)));
-    // Team Leaders see every desk they lead.
-    const myDesks = role === 'Team Leader' ? desksOf(currentUser) : (teamId ? [teamId] : []);
-
-    let visible: any[];
-
-    if (role === 'Administrator' || role === 'Manager') {
-      visible = allUsers;
-    } else {
-      visible = allUsers.filter((user: any) => {
-        if (String(user.id) === String(currentUserId)) return true;
-
-        const userRole = String(user.role || 'Agent');
-        const sameTeam =
-          myDesks.includes(String(user.teamId || '')) ||
-          // a Team Leader who leads my desk as one of their desks
-          (userRole === 'Team Leader' && !!teamId && desksOf(user).includes(teamId));
-
-        // Agents and Team Leaders can communicate with their own team
-        // plus Managers, as requested.
-        return (
-          (sameTeam && ['Agent', 'Team Leader'].includes(userRole)) ||
-          userRole === 'Manager'
-        );
-      });
-    }
-
-    // Remove legacy duplicate user documents by normalized email where possible.
     const deduped = new Map<string, any>();
-    for (const user of visible) {
+    for (const user of allUsers) {
       const key = String(user.email || user.id || '').trim().toLowerCase();
       if (!key) continue;
       const existing = deduped.get(key);
-      if (!existing || String(user.id) === String(currentUserId)) {
-        deduped.set(key, user);
-      }
+      if (!existing || isBetter(user, existing)) deduped.set(key, user);
     }
 
     return Array.from(deduped.values()).sort((a: any, b: any) =>
       String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''))
     );
+  },
+
+  async getVisibleUsers(currentUserId: string, _currentUserRole?: string) {
+    if (!currentUserId) return [];
+    return this.selectableUsers(await this.getAllUsers(), currentUserId);
   },
 
   async findUserByEmail(
