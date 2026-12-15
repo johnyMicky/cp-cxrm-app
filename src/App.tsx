@@ -597,9 +597,11 @@ export default function App() {
   const openStandaloneChat = (chatIdArg?: unknown) => {
     // Sidebar buttons pass a click event here; only a real string is a chat id.
     const chatId = typeof chatIdArg === 'string' ? chatIdArg : '';
+    // One chat window per account. With a shared name, a window left open by the
+    // previous account was reused and messages went out under that person's name.
     const popup = window.open(
       chatId ? `/chat-app?chat=${encodeURIComponent(chatId)}` : '/chat-app',
-      'camptainm-team-chat',
+      `camptainm-team-chat-${localStorage.getItem('userId') || ''}`,
       'popup=yes,width=1280,height=860,resizable=yes,scrollbars=yes'
     );
 
