@@ -174,6 +174,8 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   const [searchTerm, setSearchTerm] = useState('');
   const [listTab, setListTab] = useState<ListTab>('all');
   const [users, setUsers] = useState<any[]>([]);
+  // Every user document, old duplicates included: used only to show names.
+  const [directory, setDirectory] = useState<any[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [pinnedMessage, setPinnedMessage] = useState<any>(null);
   const [showPhotoModal, setShowPhotoModal] = useState<string | null>(null);
@@ -240,6 +242,9 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   const atBottomRef = useRef(true);
   const messagesContentRef = useRef<HTMLDivElement>(null);
   const markReadKeyRef = useRef('');
+  const usersLoadedAtRef = useRef(0);
+  // Unsent text and files, kept separately for each chat.
+  const draftsRef = useRef(new Map<string, { text: string; files: PendingFile[] }>());
   const openedFromUrlRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -274,9 +279,9 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
 
   const userById = useMemo(() => {
     const map = new Map<string, any>();
-    users.forEach((u) => map.set(String(u.id), u));
+    directory.forEach((u) => map.set(String(u.id), u));
     return map;
-  }, [users]);
+  }, [directory]);
 
   const hiddenAtFor = (chat: any) => chat?.hiddenFor?.[currentUserId] || null;
 
@@ -312,7 +317,14 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
 
     if (chat.isDirect) {
       const otherUser = otherMemberOf(chat);
-      if (otherUser) return otherUser.name || otherUser.email || 'Direct Chat';
+      if (otherUser?.name || otherUser?.email) return otherUser.name || otherUser.email;
+
+      // chat.name of a direct chat is the name of the person who was written
+      // to first, so for that person it is their OWN name. Never show it then.
+      if (chat.lastMessageSenderName && chat.lastMessageSenderId && chat.lastMessageSenderId !== currentUserId) {
+        return chat.lastMessageSenderName;
+      }
+      return chat.name && chat.name !== userName ? chat.name : 'Direct Chat';
     }
 
     return chat.name || 'Unnamed Chat';
@@ -342,6 +354,28 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   // -------------------------------------------------------------------------
   // Data subscriptions
   // -------------------------------------------------------------------------
+  const refreshUsers = useCallback((maxAgeMs = 0) => {
+    if (!currentUserId || Date.now() - usersLoadedAtRef.current < maxAgeMs) return;
+    usersLoadedAtRef.current = Date.now();
+    chatService
+      .getAllUsers()
+      .then((all) => {
+        setDirectory(all);
+        setUsers(chatService.selectableUsers(all, currentUserId));
+      })
+      .catch((err) => {
+        usersLoadedAtRef.current = 0;
+        console.error('Failed to load chat users:', err);
+      });
+  }, [currentUserId]);
+
+  // The chat window can stay open for days: reload people when someone is
+  // searched for, so newly registered users are found (at most once a minute).
+  const isPickingPeople = !!searchTerm.trim() || !!newDirectDialog || !!groupDialog || !!addMembersDialog;
+  useEffect(() => {
+    if (isOpen && isPickingPeople) refreshUsers(60 * 1000);
+  }, [isOpen, isPickingPeople, refreshUsers]);
+
   useEffect(() => {
     if (!isOpen || !currentUserId) return;
 
@@ -349,7 +383,7 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
       setChats(data);
     });
 
-    chatService.getVisibleUsers(currentUserId, currentUserRole).then(setUsers).catch(console.error);
+    refreshUsers();
 
     return () => {
       unsubscribe();
@@ -613,9 +647,25 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
     setInfoMemberSearch('');
   };
 
+  // Text typed for one person must never stay in the box for another one.
+  const switchDraft = (nextChatId: string | null) => {
+    if (selectedChatId) {
+      const text = editingMessage ? '' : newMessage;
+      if (text.trim() || pendingFiles.length > 0) {
+        draftsRef.current.set(selectedChatId, { text, files: pendingFiles });
+      } else {
+        draftsRef.current.delete(selectedChatId);
+      }
+    }
+    const draft = nextChatId ? draftsRef.current.get(nextChatId) : undefined;
+    setNewMessage(draft?.text || '');
+    setPendingFiles(draft?.files || []);
+  };
+
   const openChat = (chat: any) => {
     if (!chat) return;
     if (chat.id !== selectedChatId) {
+      switchDraft(chat.id);
       setMessages([]);
       setHasMoreMessages(false);
       setPageSize(PAGE_SIZE);
@@ -630,6 +680,7 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   };
 
   function closeConversation() {
+    switchDraft(null);
     setSelectedChatId(null);
     setPendingSelectedChat(null);
     setMessages([]);
@@ -1597,7 +1648,7 @@ export default function ChatPanel({ isOpen, onClose, standalone = false }: ChatP
   const peopleResults = useMemo(() => {
     const term = searchTerm.trim();
     if (!term) return [];
-    return filterUsers(users.filter((u) => u.id !== currentUserId), term).slice(0, 8);
+    return filterUsers(users.filter((u) => u.id !== currentUserId), term).slice(0, 50);
   }, [users, currentUserId, searchTerm]);
 
   const lastMessagePreview = (chat: any) => {
